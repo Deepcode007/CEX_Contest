@@ -34,5 +34,50 @@ export async function signup(req: Request, res: Response): Promise<void> {
 }
 
 export async function signin(req: Request, res: Response): Promise<void> {
-  //TODO: Implement signin logic
+	try {
+		const result = authSchema.safeParse(req.body);
+		if (!result.success) {
+			res.status(400).json({
+				success: false,
+				error: "Invalid inputs"
+            });
+            return;
+		}
+  
+        let user = await prisma.user.findUnique({
+            where: {
+                username: result.data.username
+            }
+		})
+  
+		if (!user) {
+			res.status(400).json({
+				success: false,
+				error: "User not found"
+            })
+            return;
+		}
+  
+		if (!await bcrypt.compare(result.data.password, user.password)) {
+			res.status(401).json({
+				success: false,
+				error: "Invalid Password"
+            })
+			return
+		}
+  
+		res.status(201).json({
+			success: true,
+			data: createToken({userId: user.id})
+        })
+        return;
+  
+	}
+	catch (e) {
+		res.status(500).json({
+			success: false,
+			error: "Internal Server error"
+        })
+		return
+	}
 }
