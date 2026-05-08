@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createClient } from "redis";
 import { env } from "./utils/env.js";
+import { createOrderhandler } from "./controllers/createOrderHandler.js";
 
 export type EngineCommandType =
   | "create_order"
@@ -46,11 +47,11 @@ const DUMMY_SELL_ORDER = {
   status: "open",
 };
 
-async function sendResponse(responseQueue: string, response: EngineResponse): Promise<void> {
+export async function sendResponse(responseQueue: string, response: EngineResponse): Promise<void> {
   await responseClient.lPush(responseQueue, JSON.stringify(response));
 }
 
-function handleEngineRequest(message: EngineRequest): unknown {
+async function handleEngineRequest(message: EngineRequest): Promise<unknown> {
   /**
    * TODO(student):
    * 1. Check _message.type.
@@ -67,27 +68,34 @@ function handleEngineRequest(message: EngineRequest): unknown {
    */
 
   // just checking the flow, remove this when you start implementing the logic
-  if (message.type === "create_order") {
-    return {
-      orderId: crypto.randomUUID(),
-      status: "filled",
-      filledQty: DUMMY_SELL_ORDER.qty,
-      averagePrice: DUMMY_SELL_ORDER.price,
-      fills: [
-        {
-          fillId: crypto.randomUUID(),
-          symbol: DUMMY_SELL_ORDER.symbol,
-          price: DUMMY_SELL_ORDER.price,
-          qty: DUMMY_SELL_ORDER.qty,
-          buyOrderId: "request-buy-order",
-          sellOrderId: DUMMY_SELL_ORDER.orderId,
-        },
-      ],
-      note: "Smoke-test response only. Students must replace this with real matching logic.",
-    };
-  }
+  // if (message.type === "create_order") {
+  //   return {
+      // orderId: crypto.randomUUID(),
+  //     status: "filled",
+  //     filledQty: DUMMY_SELL_ORDER.qty,
+  //     averagePrice: DUMMY_SELL_ORDER.price,
+  //     fills: [
+  //       {
+  //         fillId: crypto.randomUUID(),
+  //         symbol: DUMMY_SELL_ORDER.symbol,
+  //         price: DUMMY_SELL_ORDER.price,
+  //         qty: DUMMY_SELL_ORDER.qty,
+  //         buyOrderId: "request-buy-order",
+  //         sellOrderId: DUMMY_SELL_ORDER.orderId,
+  //       },
+  //     ],
+  //     note: "Smoke-test response only. Students must replace this with real matching logic.",
+  //   };
+  // }
 
-  throw new Error("TODO(student): implement this engine request type");
+  // throw new Error("TODO(student): implement this engine request type");
+
+
+    if (message.type == "create_order")
+    {
+        return await createOrderhandler(message);
+    }
+  
 }
 
 console.log(`Engine listening on Redis queue: ${env.incomingQueue}`);
@@ -106,12 +114,8 @@ for (;;) {
   }
 
   try {
-    const data = handleEngineRequest(message);
-    await sendResponse(message.responseQueue, {
-      correlationId: message.correlationId,
-      ok: true,
-      data,
-    });
+    const data = await handleEngineRequest(message) as EngineResponse;
+    await sendResponse(message.responseQueue, data);
   } catch (error) {
     await sendResponse(message.responseQueue, {
       correlationId: message.correlationId,
